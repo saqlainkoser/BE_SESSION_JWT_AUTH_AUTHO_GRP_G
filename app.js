@@ -1,11 +1,11 @@
-//Session Based Auth
+//Session Based Auth and Autho
 const express= require('express');
 const session = require("express-session");
 const bodyParser = require("body-parser");
 
 const {
     PORT = 5050,
-    SESS_LIFETIME = 1000 * 60 * 60 * 2,
+    SESS_LIFETIME =  1000 * 60,
     SESS_SECRET = 'secret',
     SESS_NAME = 'sid'
 } = process.env
@@ -20,20 +20,39 @@ app.use(session({
     secret : SESS_SECRET,
     resave : false,
     saveUninitialized : false,
+    rolling:true,
     cookie : {
-        maxAge : SESS_LIFETIME
+        // maxAge : SESS_LIFETIME,
+        expires : new Date(Date.now() +  SESS_LIFETIME)
     }
 }))
 
-//need to add DB
+//need to add DB 
 const users = [
-    {id:1,name:"shaan",email:"s@gmail.com",password:"secret"},
-    {id:2,name:"raj",email:"r@gmail.com",password:"secret"},
-    {id:3,name:"neeraj",email:"n@gmail.com",password:"secret"}
+    {id:1,name:"shaan",email:"sb@gmail.com",password:"secret",role:"admin"},
+    {id:2,name:"raj",email:"r@gmail.com",password:"secret",role:"user"},
+    {id:3,name:"neeraj",email:"n@gmail.com",password:"secret",role:"user"}
 ]
 
 //middleware
 //login page ko access karne ki kosish kare toh pehle session check ho
+
+//it will check user's role 
+const checkRole=(role)=>{
+    return ((req,res,next)=>{
+        const {userId} = req.session
+        const user = users.find(user => userId === user.id)
+        if(user && user.role === role){
+           next()
+        }
+        else{
+            res.status(403).send("<h1>Unautorized Access</h1>")
+        }
+    }
+    )
+}
+ 
+
 
 const redirectLogin = (req,res,next) =>{
     if(!req.session.userId){
@@ -54,7 +73,6 @@ const redirectHome = (req,res,next) => {
 }
 
 
-
 app.get("/",(req,res)=>{
     const {userId} = req.session
  res.send(`
@@ -72,9 +90,7 @@ app.get("/",(req,res)=>{
 })
 
 
-
-
-app.get("/home",redirectLogin,(req,res)=>{
+app.get("/home",(req,res)=>{
     const {userId} = req.session
     //finding inside DB
     const user = users.find(user => userId === user.id)
@@ -84,13 +100,15 @@ app.get("/home",redirectLogin,(req,res)=>{
         <ul>
             <li>Name : ${user.name}</li>
             <li>Email :${user.email}</li>
+            <li>Role :${user.role}</li>
         </ul>
+        <a href="/admin">Admin</a>
         `)
+         
 })
-
-
-
-app.get("/login",redirectHome,(req,res)=>{
+     
+  
+app.get("/login",(req,res)=>{
     res.send(`
         <h1>Login</h1>
         <form action="/login" method = "POST" >
@@ -116,16 +134,22 @@ app.get("/register",(req,res)=>{
         `)
 })
 
+//Admin page
+app.get("/admin",checkRole("admin"),(req,res)=>{
+    res.send(`<h1>This is admin Page</h1>`)
+})
+
 
 app.post("/login",(req,res)=>{
     const {email,password } = req.body
-    // console.log(email);
-    // console.log(password); 
+    console.log(email);
+    console.log(password); 
     if(email && password){
         //finding user from db
         const user = users.find(
             user => user.email === email && user.password === password
         )
+        console.log(user);
         if(user){
             req.session.userId = user.id
             return res.redirect("/home")
@@ -161,7 +185,6 @@ app.post("/logout",(req,res)=>{
         res.redirect("/login")
     })
 })
-
 
 app.listen(PORT,()=>{
     console.log(`Sever is running on http://localhost:${PORT}`);
